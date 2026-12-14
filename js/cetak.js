@@ -68,6 +68,10 @@ async function simpanFileAndroidSafe(base64DataUri, filename, mimeType) {
     } else {
       throw new Error(result.message || "Gagal membuat link unduhan.");
     }
+  } catch (err) {
+    alert("Gagal mengunduh file di HP: " + err.message);
+    return false;
+  }
 }
 
 /**

@@ -48,9 +48,9 @@ async function simpanFileAndroidSafe(base64DataUri, filename, mimeType) {
 
     const result = await response.json();
     if (result && result.status === "success" && result.fileId) {
-      // Arahkan ke halaman downloader bersih di Cloudflare Workers (kebal bug /u/3/)
-      const cloudflareBaseUrl = "https://stock-whmdp.dodode1706.workers.dev";
-      window.location.href = cloudflareBaseUrl + "/?dl=" + encodeURIComponent(result.fileId);
+      // Arahkan ke halaman downloader bersih di Vercel (kebal bug /u/3/)
+      const vercelBaseUrl = "https://stock-whmdp01.vercel.app";
+      window.location.href = vercelBaseUrl + "/?dl=" + encodeURIComponent(result.fileId);
       return true;
     } else {
       throw new Error(result.message || "Gagal membuat link unduhan.");

@@ -918,7 +918,7 @@ function exportExcel() {
       ? "Masuk & Rusak"
       : "Semua Mutasi";
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
-    if (isMobileOrWebView()) {
+  if (isMobileOrWebView()) {
     const wbBase64 = XLSX.write(wb, { bookType: "xlsx", type: "base64" });
     const excelDataUri =
       "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," +
@@ -928,6 +928,7 @@ function exportExcel() {
       excelFilename,
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     );
+    return;
   } else {
     XLSX.writeFile(wb, excelFilename);
   }
@@ -939,3 +940,4 @@ function exportExcel() {
     3000
   );
 }
+

@@ -48,17 +48,26 @@ async function simpanFileAndroidSafe(base64DataUri, filename, mimeType) {
 
     const result = await response.json();
     if (result && result.status === "success" && result.fileId) {
-      // Arahkan ke halaman downloader bersih di Vercel (kebal bug /u/3/)
       const vercelBaseUrl = "https://stock-whmdp01.vercel.app";
-      window.location.href = vercelBaseUrl + "/?dl=" + encodeURIComponent(result.fileId);
+      const finalDlUrl = vercelBaseUrl + "/?dl=" + encodeURIComponent(result.fileId);
+
+      // Tampilkan modal dengan tombol klik langsung (mengatasi blokir redirect Chrome HP mode normal)
+      if (typeof tampilkanPesan === "function") {
+        tampilkanPesan(
+          'File <b>' + filename + '</b> siap diunduh!<br><br>' +
+          '<a href="' + finalDlUrl + '" target="_blank" rel="noopener" ' +
+          'style="display:inline-block;padding:12px 20px;background:#2563eb;color:#ffffff;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;">' +
+          '📥 Download ' + filename + '</a>',
+          "sukses",
+          { yes: true, textYes: "Tutup" }
+        );
+      } else {
+        window.open(finalDlUrl, "_blank");
+      }
       return true;
     } else {
       throw new Error(result.message || "Gagal membuat link unduhan.");
     }
-  } catch (err) {
-    alert("Gagal mengunduh file di HP: " + err.message);
-    return false;
-  }
 }
 
 /**

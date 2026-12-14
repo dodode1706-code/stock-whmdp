@@ -48,22 +48,21 @@ async function simpanFileAndroidSafe(base64DataUri, filename, mimeType) {
 
     const result = await response.json();
     if (result && result.status === "success" && result.fileId) {
-      const vercelBaseUrl = "https://stock-whmdp01.vercel.app";
+      const vercelBaseUrl = "https://vercel.app"; // <-- Pastikan pakai URL lengkap Vercel Anda!
       const finalDlUrl = vercelBaseUrl + "/?dl=" + encodeURIComponent(result.fileId);
 
-      // Tampilkan modal dengan tombol klik langsung (mengatasi blokir redirect Chrome HP mode normal)
+      // Coba buka otomatis, sekaligus tampilkan tombol manual agar 100% tembus blokir Chrome HP mode normal
       if (typeof tampilkanPesan === "function") {
         tampilkanPesan(
-          'File <b>' + filename + '</b> siap diunduh!<br><br>' +
-          '<a href="' + finalDlUrl + '" target="_blank" rel="noopener" ' +
-          'style="display:inline-block;padding:12px 20px;background:#2563eb;color:#ffffff;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;">' +
-          '📥 Download ' + filename + '</a>',
+          'File siap diunduh!<br><br>' +
+          '<a href="' + finalDlUrl + '" target="_blank" ' +
+          'style="display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold;">' +
+          '📥 Unduh ' + filename + '</a>',
           "sukses",
           { yes: true, textYes: "Tutup" }
         );
-      } else {
-        window.open(finalDlUrl, "_blank");
       }
+      window.location.href = finalDlUrl;
       return true;
     } else {
       throw new Error(result.message || "Gagal membuat link unduhan.");

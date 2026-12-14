@@ -15,21 +15,27 @@ function isMobileOrWebView() {
  * Menggunakan Web Share API (File) atau Data URI Base64 agar tidak diblokir WebView.
  */
 async function simpanFileAndroidSafe(base64DataUri, filename, mimeType) {
-  try {
-    if (typeof tampilkanPesan === "function") {
-      tampilkanPesan(
-        "Mengunggah <b>" + filename + "</b> ke server unduhan...",
-        "info",
-        null,
-        3000
-      );
-    }
+  // Tampilkan indikator loading sederhana di layar
+  let loaderEl = document.getElementById("mdpAndroidUploadLoader");
+  if (!loaderEl) {
+    loaderEl = document.createElement("div");
+    loaderEl.id = "mdpAndroidUploadLoader";
+    loaderEl.style.cssText =
+      "position:fixed;inset:0;background:rgba(15,23,42,0.75);z-index:999998;display:flex;align-items:center;justify-content:center;padding:20px;";
+    loaderEl.innerHTML =
+      '<div style="background:#fff;color:#0f172a;padding:22px 24px;border-radius:14px;max-width:340px;width:100%;text-align:center;font-family:sans-serif;box-shadow:0 20px 40px rgba(0,0,0,0.35);">' +
+      '<div style="font-size:28px;margin-bottom:8px;">⏳</div>' +
+      '<div style="font-weight:700;font-size:15px;margin-bottom:4px;">Menyiapkan File...</div>' +
+      '<div style="font-size:13px;color:#475569;">Mengunggah <b>' + filename + '</b></div>' +
+      "</div>";
+    document.body.appendChild(loaderEl);
+  }
 
+  try {
     const endpointUrl =
       typeof GAS_WEB_APP_URL !== "undefined"
         ? GAS_WEB_APP_URL
-        :  "https://script.google.com/macros/s/AKfycbwZg0GYGeVoaU53wM5eh6b93h5QKVkUIEAdI1a--sl_G2KlSgK0dPiMTLP05YBXnyY0/exec";
-
+        : "https://script.google.com/macros/s/AKfycbwZg0GYGeVoaU53wM5eh6b93h5QKVkUIEAdI1a--sl_G2KlSgK0dPiMTLP05YBXnyY0/exec";
 
     if (!endpointUrl) {
       throw new Error("URL server Google Apps Script tidak ditemukan.");
@@ -47,31 +53,64 @@ async function simpanFileAndroidSafe(base64DataUri, filename, mimeType) {
     });
 
     const result = await response.json();
+    if (loaderEl) loaderEl.remove();
+
     if (result && result.status === "success" && result.fileId) {
-      const vercelBaseUrl = "https://vercel.app"; // <-- Pastikan pakai URL lengkap Vercel Anda!
+      const vercelBaseUrl = "https://stock-whmdp01.vercel.app";
       const finalDlUrl = vercelBaseUrl + "/?dl=" + encodeURIComponent(result.fileId);
 
-      // Coba buka otomatis, sekaligus tampilkan tombol manual agar 100% tembus blokir Chrome HP mode normal
-      if (typeof tampilkanPesan === "function") {
-        tampilkanPesan(
-          'File siap diunduh!<br><br>' +
-          '<a href="' + finalDlUrl + '" target="_blank" ' +
-          'style="display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold;">' +
-          '📥 Unduh ' + filename + '</a>',
-          "sukses",
-          { yes: true, textYes: "Tutup" }
-        );
-      }
-      window.location.href = finalDlUrl;
+      // Buat pop-up mandiri di atas semua layer agar 100% muncul di Chrome HP & APK
+      const oldModal = document.getElementById("mdpAndroidDownloadModal");
+      if (oldModal) oldModal.remove();
+
+      const modal = document.createElement("div");
+      modal.id = "mdpAndroidDownloadModal";
+      modal.style.cssText =
+        "position:fixed;inset:0;background:rgba(15,23,42,0.8);z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;";
+
+      modal.innerHTML =
+        '<div style="background:#ffffff;color:#0f172a;padding:24px;border-radius:16px;max-width:360px;width:100%;text-align:center;font-family:sans-serif;box-shadow:0 20px 50px rgba(0,0,0,0.4);">' +
+        '<div style="font-size:34px;margin-bottom:8px;">✅</div>' +
+        '<h3 style="margin:0 0 6px;font-size:17px;color:#0f172a;">File Siap Diunduh</h3>' +
+        '<p style="margin:0 0 18px;font-size:13px;color:#475569;word-break:break-word;"><b>' + filename + '</b></p>' +
+        '<a href="' + finalDlUrl + '" target="_blank" rel="noopener" ' +
+        'style="display:block;width:100%;box-sizing:border-box;padding:13px 16px;background:#2563eb;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;margin-bottom:10px;">' +
+        '📥 Download File Sekarang</a>' +
+        '<button type="button" id="btnCopyDlLinkHp" ' +
+        'style="display:block;width:100%;padding:11px 16px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-radius:10px;font-weight:600;font-size:13px;margin-bottom:10px;cursor:pointer;">' +
+        '📋 Salin Link Download HP</button>' +
+        '<button type="button" id="btnCloseDlModalHp" ' +
+        'style="display:block;width:100%;padding:9px 16px;background:transparent;color:#64748b;border:none;font-size:13px;cursor:pointer;">' +
+        'Tutup</button>' +
+        "</div>";
+
+      document.body.appendChild(modal);
+
+      document.getElementById("btnCopyDlLinkHp").onclick = function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(finalDlUrl).then(function () {
+            document.getElementById("btnCopyDlLinkHp").textContent = "✅ Link Tersalin!";
+          });
+        } else {
+          prompt("Salin link berikut lalu buka di Chrome HP:", finalDlUrl);
+        }
+      };
+
+      document.getElementById("btnCloseDlModalHp").onclick = function () {
+        modal.remove();
+      };
+
       return true;
     } else {
       throw new Error(result.message || "Gagal membuat link unduhan.");
     }
   } catch (err) {
-    alert("Gagal mengunduh file di HP: " + err.message);
+    if (loaderEl) loaderEl.remove();
+    alert("Gagal menyiapkan unduhan di HP: " + err.message);
     return false;
   }
 }
+
 
 /**
  * Mengambil gambar logo dari DOM dan mengonversinya menjadi Base64 PNG

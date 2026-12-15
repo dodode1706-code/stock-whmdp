@@ -152,7 +152,6 @@ function renderEkorPills() {
 }
 
 // 3. ZONA A: GRID 4 SLOT AKTIF (#ekorGrid)
-// 3. ZONA A: GRID 4 SLOT AKTIF (#ekorGrid)
 function renderEkorGrid() {
   const grid = document.getElementById("ekorGrid");
   if (!grid) return;

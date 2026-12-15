@@ -635,14 +635,27 @@ async function exportPDF() {
           {
             yes: true,
             textYes: "👁 Preview",
-            onYes: function () {
-              const pdfBlobUrl = doc.output("bloburl");
-              window.open(pdfBlobUrl, "_blank");
-            },
+                onYes: function () {
+                    const pdfBlobUrl = doc.output("bloburl");
+                    const linkPreview = document.createElement("a");
+                    linkPreview.href = pdfBlobUrl;
+                    linkPreview.target = "_blank";
+                    linkPreview.rel = "noopener";
+                    document.body.appendChild(linkPreview);
+                    linkPreview.click();
+                    linkPreview.remove();
+                },
             no: true,
             textNo: "⬇ Download",
             onNo: function () {
               doc.save(pdfFilename);
+                  doc.save(pdfFilename);
+              if (typeof tampilkanPesan === "function") {
+                  tampilkanPesan(
+                      "Dokumen <b>" + pdfFilename + "</b> (" + hasilPass1.totalBarisData + " baris) berhasil diunduh!",
+                      "sukses"
+                  );
+              }
             },
             cancel: true,
             textCancel: "Tutup"

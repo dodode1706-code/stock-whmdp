@@ -2007,6 +2007,51 @@ setTimeout(function () {
   }, 500);
 })();
 
+(function () {
+    function terapkanHakAksesChecker() {
+        // Cek seluruh kemungkinan penyimpanan level/role user saat login
+        let level = "";
+        try {
+            const rawUser = JSON.parse(localStorage.getItem("mdp_user") || localStorage.getItem("currentUser") || sessionStorage.getItem("mdp_user") || "{}");
+            level = (
+                rawUser.level || rawUser.Level || rawUser.role ||
+                localStorage.getItem("userLevel") || localStorage.getItem("level") ||
+                sessionStorage.getItem("userLevel") || ""
+            ).toString().trim().toLowerCase();
+        } catch (e) {}
+
+        // Cadangan: cek juga dari teks badge user aktif di header (#activeUserLabel)
+        const labelEl = document.getElementById("activeUserLabel");
+        const labelText = labelEl ? labelEl.textContent.toLowerCase() : "";
+
+        const isChecker = (level === "checker") || labelText.includes("checker");
+
+        const btnEditArsip = document.getElementById("btnToggleEditArsip");
+        const barEditArsip = document.getElementById("barModeEditArsip");
+
+        if (isChecker) {
+            if (btnEditArsip) btnEditArsip.style.display = "none";
+            if (barEditArsip) barEditArsip.classList.add("hidden");
+        } else if (level === "admin" || labelText.includes("admin")) {
+            if (btnEditArsip) btnEditArsip.style.display = "";
+        }
+    }
+
+    // Jalankan saat halaman dimuat, setelah submit login, dan setiap ada perubahan pada label user
+    document.addEventListener("DOMContentLoaded", terapkanHakAksesChecker);
+    const loginForm = document.getElementById("loginForm");
+    if (loginForm) {
+        loginForm.addEventListener("submit", function () {
+            setTimeout(terapkanHakAksesChecker, 500);
+            setTimeout(terapkanHakAksesChecker, 2000);
+        });
+    }
+    const labelEl = document.getElementById("activeUserLabel");
+    if (labelEl) {
+        new MutationObserver(terapkanHakAksesChecker).observe(labelEl, { childList: true, characterData: true, subtree: true });
+    }
+})();
+
 window.selectedTxId = null;
 window.selectReportRow = selectReportRow;
 window.toggleActiveSlot = toggleActiveSlot;

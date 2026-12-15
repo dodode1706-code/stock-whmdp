@@ -628,23 +628,6 @@ async function exportPDF() {
     doc.setProperties({ title: pdfFilename });
 
     if (typeof tampilkanPesan === "function") {
-      if (isMobileOrWebView()) {
-        // MODE ANDROID APK / HP: Langsung unduh / bagikan tanpa popup bloburl
-        tampilkanPesan(
-          "Dokumen <b>" + pdfFilename + "</b> (" + hasilPass1.totalBarisData + " baris) siap disimpan.",
-          "sukses",
-          {
-            yes: true,
-            textYes: "Simpan / Bagikan PDF",
-            onYes: function () {
-              const pdfDataUri = doc.output("datauristring");
-              simpanFileAndroidSafe(pdfDataUri, pdfFilename, "application/pdf");
-            },
-            cancel: true,
-            textCancel: "Tutup"
-          }
-        );
-      } else {
         // MODE PC DESKTOP: Tetap ada Preview & Download
         tampilkanPesan(
           "Dokumen <b>" + pdfFilename + "</b> (" + hasilPass1.totalBarisData + " baris) siap. Pilih tindakan:",
@@ -665,13 +648,8 @@ async function exportPDF() {
             textCancel: "Tutup"
           }
         );
-      }
     } else {
-      if (isMobileOrWebView()) {
-        simpanFileAndroidSafe(doc.output("datauristring"), pdfFilename, "application/pdf");
-      } else {
         doc.save(pdfFilename);
-      }
     }
 
   } catch (err) {
@@ -918,20 +896,7 @@ function exportExcel() {
       ? "Masuk & Rusak"
       : "Semua Mutasi";
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
-  if (isMobileOrWebView()) {
-    const wbBase64 = XLSX.write(wb, { bookType: "xlsx", type: "base64" });
-    const excelDataUri =
-      "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," +
-      wbBase64;
-    simpanFileAndroidSafe(
-      excelDataUri,
-      excelFilename,
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    );
-    return;
-  } else {
-    XLSX.writeFile(wb, excelFilename);
-  }
+  XLSX.writeFile(wb, excelFilename);
 
   tampilkanPesan(
     "File Excel (" + excelFilename + ") dengan rumus TOTAL & styling berhasil dibuat!",

@@ -377,25 +377,26 @@ function updateToolbarButtons() {
 
 // 8. FORMAT 9 KOLOM MASTER_INPUT (KOLOM D s/d L)
 function buildSheetRowsFromTransactions(txList) {
-  return txList.map(function (tx) {
-    const draftNoPol = String(tx.noPol || "").replace(/\s+/g, "").toUpperCase();
-    const namaToko =
-      tx.tipe === "IN"
-        ? "STOK MASUK (IN)"
-        : tx.tipe === "DAMAGE"
-        ? "MUTASI RUSAK"
-        : tx.namaToko || "-";
-
+  return (txList || []).map((t) => {
+    const draftNoPol = t.noPol && t.noPol !== "-" ? t.noPol : "";
+    let namaToko = t.namaToko || "";
+    if (t.tipe === "IN" && namaToko.indexOf("STOK MASUK") === -1) {
+      namaToko = "STOK MASUK" + (t.slot ? " (" + t.slot + ")" : "");
+    } else if (t.tipe === "DAMAGE" && namaToko.indexOf("RUSAK") === -1) {
+      namaToko = "BARANG RUSAK" + (t.slot ? " (" + t.slot + ")" : "");
+    }
+    const tglFormatted = formatDariIso(t.tanggal) || formatDariIso(getTodayISO());
     return [
       draftNoPol,
       namaToko,
-      tx.alamat || "-",
-      tx.semen || "-",
-      Number(tx.qty) || 0,
-      tx.noFaktur || "",
-      tx.sumberText || "-",
-      tx.keterangan || "",
-      tx.inputBy || "-"
+      t.alamat || "-",
+      t.semen || "-",
+      Number(t.qty || 0),
+      t.noFaktur || "",
+      t.sumberText || "-",
+      t.keterangan || "-",
+      t.inputBy || "-",
+      tglFormatted // Kolom M (TANGGAL)
     ];
   });
 }

@@ -106,7 +106,7 @@ document.addEventListener("DOMContentLoaded", function () {
   if (typeof aktifkan_Kalender_Masking === "function") {
     aktifkan_Kalender_Masking("iconCalEditArsip", "inpEditArsipDate");
     aktifkan_Kalender_Masking("iconCalFilterDari", "filterDari");
-    aktifkan_Kalender_Masking("iconCalFilterSampai", "filterSampai");
+     aktifkan_Kalender_Masking("iconCalFilterSampai", "filterSampai", "above left");
     aktifkan_Kalender_Masking("iconCalUnit", "unitTanggal");
     aktifkan_Kalender_Masking("iconCalKeluar", "keluarTanggal");
     aktifkan_Kalender_Masking("iconCalEdit", "editTanggal");
@@ -138,7 +138,9 @@ document.addEventListener("DOMContentLoaded", function () {
   setInterval(function () {
     if (!currentUser) return;
     if (typeof activeArchiveEditState !== "undefined" && activeArchiveEditState) return;
+    if (typeof isArchiveSearchActive !== "undefined" && isArchiveSearchActive) return;
     if (document.querySelector(".modal.open")) return; // Jangan ganggu saat form modal terbuka
+
 
     if (localStorage.getItem(STORAGE_KEY_PENDING) === "1") {
       syncToGoogleSheets(true);
@@ -160,6 +162,11 @@ function loadLocalState() {
 }
 
 function saveLocalState() {
+  if ((typeof isArchiveSearchActive !== "undefined" && isArchiveSearchActive) ||
+      (typeof activeArchiveEditState !== "undefined" && activeArchiveEditState)) {
+    return;
+  }
+
   try {
     localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(state));
   } catch (e) {
@@ -432,9 +439,15 @@ async function fetchInitialServerData(isBackgroundPoll) {
   }
 }
 
-async function syncToGoogleSheets(silent, forceOverwrite) {
+async function syncToGoogleSheets(silent, forceOverwrite, overrideDateIso) {
+  // PENGAMAN MUTLAK: Jangan timpa lokal/server jika sedang mode Search atau Edit Arsip!
+  if ((typeof isArchiveSearchActive !== "undefined" && isArchiveSearchActive) ||
+      (typeof activeArchiveEditState !== "undefined" && activeArchiveEditState)) {
+    return;
+  }
   saveLocalState();
   markPendingSync();
+
 
   if (!GAS_WEB_APP_URL || GAS_WEB_APP_URL.indexOf("TEMPEL_URL") !== -1) {
     if (!silent) tampilkanPesan("URL Web App Apps Script belum diisi di app.js!", "exclamation", { yes: true, textYes: "OK" });
@@ -450,27 +463,18 @@ async function syncToGoogleSheets(silent, forceOverwrite) {
 
   try {
     const todayStr = getTodayISO();
-    const activeDate =
-      formatKeIso(document.getElementById("filterDari") && document.getElementById("filterDari").value) || todayStr;
-    let targetTx = state.transactions.filter(function (t) {
-      return t.tanggal === activeDate;
-    });
-    if (targetTx.length === 0 && state.transactions.length > 0) {
-      const latestDate = state.transactions
-        .map(function (t) { return t.tanggal; })
-        .sort()
-        .pop();
-      targetTx = state.transactions.filter(function (t) {
-        return t.tanggal === latestDate;
-      });
-    }
+    const targetTx = state.transactions;
+
+    const o5DateIso = overrideDateIso
+      ? overrideDateIso
+      : (targetTx.length > 0 ? targetTx[targetTx.length - 1].tanggal : todayStr);
 
     const sheetRows = buildSheetRowsFromTransactions(targetTx);
 
     const payload = {
       action: "syncAllTransactions",
       targetTab: "Master_Input",
-      o5String: buildO5Timestamp(targetTx.length > 0 ? targetTx[0].tanggal : todayStr),
+      o5String: buildO5Timestamp(o5DateIso),
       forceClear: true,
       clientLastUpdated: getClientLastUpdated(),
       forceOverwrite: Boolean(forceOverwrite),
@@ -496,7 +500,7 @@ async function syncToGoogleSheets(silent, forceOverwrite) {
       if (result.lastUpdated) setClientLastUpdated(result.lastUpdated);
       renderAll();
       isSyncingNow = false;
-      return await syncToGoogleSheets(silent, true);
+      return await syncToGoogleSheets(silent, true, overrideDateIso);
     }
 
     if (result.status === "success") {
@@ -506,6 +510,7 @@ async function syncToGoogleSheets(silent, forceOverwrite) {
     } else if (!silent) {
       tampilkanPesan(result.message, "exclamation", { yes: true, textYes: "OK" });
     }
+    return result;
   } catch (err) {
     if (!silent) tampilkanPesan("Gagal sync: " + err.message, "exclamation", { yes: true, textYes: "OK" });
   } finally {
@@ -514,60 +519,116 @@ async function syncToGoogleSheets(silent, forceOverwrite) {
   }
 }
 
-
 async function handleArchiveDay() {
   if (!GAS_WEB_APP_URL || GAS_WEB_APP_URL.indexOf("TEMPEL_URL") !== -1) {
     tampilkanPesan("URL Web App Apps Script belum diisi di app.js!", "exclamation", { yes: true, textYes: "OK" });
     return;
   }
-  const targetDate =
+
+  if (state.transactions.length === 0) {
+    tampilkanPesan("Belum ada data transaksi di lembar aktif untuk diarsipkan.", "exclamation", { yes: true, textYes: "OK" });
+    return;
+  }
+
+  const defaultIso =
     formatKeIso(document.getElementById("filterDari") && document.getElementById("filterDari").value) ||
     getTodayISO();
+  const defaultTgl = formatDariIso(defaultIso);
 
-  tampilkanPesan(
-    "Arsipkan transaksi tanggal <b>" + formatDateID(targetDate) + "</b> menjadi file <b>Stock_DDMMYY</b>?",
-    "information",
-    {
-      yes: true,
-      textYes: "Ya, Arsipkan",
-      no: true,
-      textNo: "Batal",
-      onYes: async () => {
-        const btn = document.getElementById("btnArchiveDay");
-        if (btn) {
-          btn.disabled = true;
-          btn.textContent = "⏳ Proses...";
+  const htmlPesan = `
+    <div style="text-align:left; font-size:13px; line-height:1.4;">
+      <div style="font-weight:700; color:#ffffff; margin-bottom:6px;">
+        Arsipkan semua data aktif (${state.transactions.length} baris) ke Google Drive?
+      </div>
+      <div style="font-size:12px; font-weight:600; color:#84cc16; margin-bottom:5px;">
+        Tanggal / Nama File Arsip:
+      </div>
+      <div class="unified-datetime-picker" style="margin-bottom:6px; background:#272b33; border:1px solid #64748b; border-radius:8px; height:38px; display:flex; align-items:center; padding:0 8px; gap:4px; overflow:hidden;">
+        <input type="text" id="inpTglArsipPopup" value="${defaultTgl}" placeholder="dd-mm-yyyy"
+          style="flex:1 1 auto; min-width:0; width:100%; background:transparent; border:none; color:#ffffff; font-size:13px; font-weight:600; text-align:center; outline:none; padding:0;" />
+        <span id="iconCalArsipPopup" style="flex:0 0 auto; cursor:pointer; display:flex; align-items:center; justify-content:center; color:#cbd5e1; padding:4px;">
+          <i class="bi bi-calendar3"></i>
+        </span>
+      </div>
+      <div style="font-size:11.5px; font-weight:600; color:#e2e8f0;">
+        Lokasi: Folder Stock / MMMYY
+      </div>
+    </div>
+  `;
+
+  tampilkanPesan(htmlPesan, "information", {
+    yes: true,
+    textYes: "Ya, Arsip",
+    cancel: true,
+    textCancel: "Batal",
+    onYes: async () => {
+      const inpEl = document.getElementById("inpTglArsipPopup");
+      const rawVal = inpEl ? inpEl.value.trim() : defaultTgl;
+      const targetIso = formatKeIso(rawVal) || defaultIso;
+      const tglLabel = formatDariIso(targetIso);
+
+      const btn = document.getElementById("btnArchiveDay");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "⏳ Proses...";
+      }
+      setTimeout(() => {
+        tampilkanPesan("Mengarsipkan " + state.transactions.length + " transaksi ke arsip " + tglLabel + "...", "loading");
+      }, 30);
+
+      try {
+        // 1. Kirim SEMUA transaksi aktif (termasuk susulan tanggal kemarin) ke Master_Input
+        await syncToGoogleSheets(true, true, targetIso, true);
+
+        // 2. Kloning menjadi Stock_DDMMYY sesuai tanggal yang dipilih Admin
+        const res = await fetch(GAS_WEB_APP_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "archiveDay",
+            o5String: buildO5Timestamp(targetIso)
+          })
+        });
+        const data = await res.json();
+
+        if (data.status === "success") {
+          tampilkanPesan(
+            "Arsip <b>" + data.fileName + "</b> tersimpan di folder <b>[" + data.folderName + "]</b>.<br><br>" +
+            "Kosongkan daftar transaksi aktif sekarang untuk mulai laporan baru? (Stok fisik slot tetap aman)",
+            "sukses",
+            {
+              yes: true,
+              textYes: "Ya, Kosongkan",
+              cancel: true,
+              textCancel: "Biarkan Saja",
+              onYes: async () => {
+                state.transactions = [];
+                saveLocalState();
+                renderAll();
+                await syncToGoogleSheets(true, true);
+                showToast("Lembar transaksi aktif dikosongkan. Stok fisik slot tetap aman.");
+              }
+            }
+          );
+        } else {
+          tampilkanPesan(data.message, "exclamation", { yes: true, textYes: "OK" });
         }
-        tampilkanPesan("Mengarsipkan data ke folder bulan berjalan...", "loading");
-        try {
-          await syncToGoogleSheets(true);
-          const res = await fetch(GAS_WEB_APP_URL, {
-            method: "POST",
-            body: JSON.stringify({ action: "archiveDay", o5String: buildO5Timestamp(targetDate) })
-          });
-          const data = await res.json();
-          if (data.status === "success") {
-            tampilkanPesan(
-              "Arsip tersimpan di folder <b>[" + data.folderName + "]</b>: " + data.fileName,
-              "sukses",
-              { yes: true, textYes: "OK" }
-            );
-          } else {
-            tampilkanPesan(data.message, "exclamation", { yes: true, textYes: "OK" });
-          }
-        } catch (err) {
-          tampilkanPesan("Error arsip: " + err.message, "exclamation", { yes: true, textYes: "OK" });
-        } finally {
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = "📦 Arsipkan";
-          }
+      } catch (err) {
+        tampilkanPesan("Error arsip: " + err.message, "exclamation", { yes: true, textYes: "OK" });
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "📦 Arsipkan";
         }
       }
     }
-  );
-}
+  });
 
+  setTimeout(() => {
+    if (typeof aktifkan_Kalender_Masking === "function") {
+      aktifkan_Kalender_Masking("iconCalArsipPopup", "inpTglArsipPopup", "below left");
+    }
+  }, 60);
+}
 
 // ============================================================================
 // 3. SMART SWITCHER 4 SLOT
@@ -1382,10 +1443,29 @@ function bindEvents() {
 
   const btnSync = document.getElementById("btnSyncServer");
   if (btnSync) {
-    btnSync.addEventListener("click", function () {
+    btnSync.addEventListener("click", async function () {
+      if (typeof isArchiveSearchActive !== "undefined" && isArchiveSearchActive) {
+        window.isArchiveSearchActive = false;
+        if (typeof clearPendingSync === "function") clearPendingSync();
+        state.transactions = [];
+        const badgeMode = document.getElementById("reportModeBadge");
+        if (badgeMode) {
+          badgeMode.textContent = "Live: Hari Ini";
+          badgeMode.style.color = "#34d399";
+        }
+        const fDari = document.getElementById("filterDari");
+        const fSampai = document.getElementById("filterSampai");
+        if (fDari) fDari.value = "";
+        if (fSampai) fSampai.value = "";
+        if (typeof fetchInitialServerData === "function") {
+          await fetchInitialServerData(false);
+        }
+        return;
+      }
       syncToGoogleSheets(false);
     });
   }
+
 
   const btnArchive = document.getElementById("btnArchiveDay");
   if (btnArchive) btnArchive.addEventListener("click", handleArchiveDay);
@@ -1662,6 +1742,7 @@ function initDynamicReportToolbar() {
   // 3. Tombol Tutup / Kembali ke Mode Live Hari Ini
   const resetToLiveToday = async () => {
     activeArchiveEditState = null;
+    window.isArchiveSearchActive = false;
     if (barCari) barCari.classList.add("hidden");
     if (barEdit) barEdit.classList.add("hidden");
     if (btnSaveEdit) btnSaveEdit.classList.add("hidden");
@@ -1709,6 +1790,7 @@ function initDynamicReportToolbar() {
           return;
         }
         activeArchiveEditState = null;
+        window.isArchiveSearchActive = true;
         state.transactions = data.transactions || [];
         if (badgeMode) {
           badgeMode.textContent = `Arsip (${data.loadedFiles.length} file): ${startStr} s/d ${endStr}`;

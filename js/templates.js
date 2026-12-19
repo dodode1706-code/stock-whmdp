@@ -13,7 +13,7 @@ const TEMPLATE_MODUL = {
           <h3 id="dynHistoryTitle">Kartu Stok Slot</h3>
           <p class="modal-sub" id="dynHistorySub">Riwayat pergerakan masuk, keluar &amp; mutasi rusak per slot</p>
         </div>
-        <button type="button" class="modal-close" data-close="modalDynamic">&times;</button>
+        <button type="button" class="modal-close" data-close="modalDynamic">x</button>
       </div>
 
       <div class="modal-body" style="flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; padding-bottom:8px;">

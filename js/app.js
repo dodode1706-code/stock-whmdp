@@ -45,6 +45,57 @@ function getDefaultState() {
   };
 }
 
+const PETA_GANTI_ID_EKOR = {
+  "AK-009": "AK-011",
+  "AK-010": "AK-012"
+};
+
+function normalisasiIdEkor(targetState) {
+  if (!targetState || typeof targetState !== "object") return targetState;
+
+  if (Array.isArray(targetState.ekorList)) {
+    targetState.ekorList = targetState.ekorList.map(function (e) {
+      const idBaru = PETA_GANTI_ID_EKOR[e.id] || e.id;
+      return Object.assign({}, e, { id: idBaru });
+    });
+  }
+
+  if (Array.isArray(targetState.activeSlots)) {
+    targetState.activeSlots = targetState.activeSlots.map(function (slotId) {
+      return PETA_GANTI_ID_EKOR[slotId] || slotId;
+    });
+  }
+
+  if (Array.isArray(targetState.transactions)) {
+    targetState.transactions = targetState.transactions.map(function (tx) {
+      if (!tx || typeof tx !== "object") return tx;
+        const nextTx = Object.assign({}, tx);
+        if (String(nextTx.tipe || "").toUpperCase() === "DAMAGE") {
+          nextTx.tipe = "DMG";
+        }
+        if (Array.isArray(nextTx.picks)) {
+          nextTx.picks = nextTx.picks.map(function (p) {
+            const idBaru = PETA_GANTI_ID_EKOR[p.id] || p.id;
+            const labelRaw = PETA_GANTI_ID_EKOR[p.label] || p.label;
+            const labelBaru =
+              String(labelRaw || "").toUpperCase() === "CHIPPING"
+                ? "CHP"
+                : labelRaw;
+            return Object.assign({}, p, { id: idBaru, label: labelBaru });
+          });
+        }
+        if (typeof nextTx.sumberText === "string") {
+          nextTx.sumberText = nextTx.sumberText
+            .replace(/\bAK-009\b/g, "AK-011")
+            .replace(/\bAK-010\b/g, "AK-012")
+            .replace(/\bCHIPPING\b/gi, "CHP");
+        }
+        return nextTx;
+    });
+  }
+
+  return targetState;
+}
 
 let state = getDefaultState();
 let currentUser = null;
@@ -154,7 +205,7 @@ function loadLocalState() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_STATE);
     if (saved) {
-      state = Object.assign(getDefaultState(), JSON.parse(saved));
+      state = normalisasiIdEkor(Object.assign(getDefaultState(), JSON.parse(saved)));
     }
   } catch (e) {
     console.warn("Gagal load local state:", e);
@@ -341,7 +392,7 @@ function mergeLocalIntoServerState(serverYardState) {
   });
 
   // Mulai dari basis state server terbaru
-  const mergedState = Object.assign(getDefaultState(), serverYardState);
+  const mergedState = normalisasiIdEkor(Object.assign(getDefaultState(), serverYardState));
   mergedState.masterToko = state.masterToko || serverYardState.masterToko || [];
   mergedState.transactions = serverTxList.slice();
 
@@ -419,7 +470,7 @@ async function fetchInitialServerData(isBackgroundPoll) {
 
       if (Array.isArray(data.tokoList)) state.masterToko = data.tokoList;
       if (data.yardState && typeof data.yardState === "object") {
-        state = Object.assign(getDefaultState(), state, data.yardState);
+          state = normalisasiIdEkor(Object.assign(getDefaultState(), state, data.yardState));
         if (!Array.isArray(state.transactions)) state.transactions = [];
       }
       if (
@@ -1297,12 +1348,21 @@ function openHistorySlot(initialSlotId) {
 
     const options = [{ id: "ALL", label: "Semua Slot (Gabungan)" }];
     state.ekorList.forEach(function (e) {
-      options.push({ id: e.id, label: e.id + " (" + (e.semen || "Kosong") + " — " + formatNumber(e.stok) + " zak)" });
+      options.push({
+        id: e.id,
+        label: e.id + " (" + (e.semen || "Kosong") + " — " + formatNumber(e.stok) + " zak)"
+      });
     });
     state.trukBiasaList.forEach(function (t) {
-      options.push({ id: t.id, label: "Truk Biasa: " + t.noPol + " (" + formatNumber(t.stok) + " zak)" });
+      options.push({
+        id: t.id,
+        label: "Truk Biasa: " + t.noPol + " (" + formatNumber(t.stok) + " zak)"
+      });
     });
-    options.push({ id: "CHIPPING", label: "PALET CHIPPING (" + formatNumber(state.chippingStok) + " zak)" });
+    options.push({
+      id: "CHIPPING",
+      label: "PALET CHIPPING (" + formatNumber(state.chippingStok) + " zak)"
+    });
 
     selSlot.innerHTML = options
       .map(function (o) {
@@ -1312,24 +1372,90 @@ function openHistorySlot(initialSlotId) {
 
     selSlot.value = initialSlotId || "ALL";
 
+    let cachedArchiveLedgerTxs = [];
+    let isLoadingArchive = true;
+    let archiveStatusNote = "Memuat arsip Drive 7 hari terakhir ...";
+
+
+    function gabungTransaksiLintasDrive() {
+      const petaId = new Set();
+      const gabungan = [];
+
+      cachedArchiveLedgerTxs.concat(state.transactions || []).forEach(function (tx) {
+        if (!tx) return;
+        const kunciUnik = tx.id
+          ? String(tx.id)
+          : [tx.tanggal, tx.tipe, tx.noPol, tx.qty, tx.sumberText].join("|");
+        if (petaId.has(kunciUnik)) return;
+        petaId.add(kunciUnik);
+        gabungan.push(tx);
+      });
+
+      return gabungan.sort(function (a, b) {
+        const tglA = String(a.tanggal || "");
+        const tglB = String(b.tanggal || "");
+        if (tglA !== tglB) return tglA.localeCompare(tglB);
+        return String(a.id || "").localeCompare(String(b.id || ""));
+      });
+    }
+
+        function isTipeRusak(tipe) {
+      const t = String(tipe || "").toUpperCase();
+      return t === "DAMAGE" || t === "DMG";
+    }
+
     function renderSlotLedger() {
       const targetId = selSlot.value;
       const filterTipe = selTipe.value;
+      const ekorObj = state.ekorList.find(function (e) { return e.id === targetId; });
       const trukObj = state.trukBiasaList.find(function (t) { return t.id === targetId; });
-      const matchKeyUpper = trukObj ? trukObj.noPol.toUpperCase() : targetId.toUpperCase();
+      const matchKeyUpper = trukObj
+        ? trukObj.noPol.toUpperCase()
+        : targetId.toUpperCase();
 
       titleEl.textContent =
         targetId === "ALL"
           ? "Kartu Stok — Semua Slot"
-          : "Kartu Stok — " + (trukObj ? trukObj.noPol : targetId);
+          : "Kartu Stok — " +
+            (targetId === "CHIPPING" ? "CHP" : trukObj ? trukObj.noPol : targetId);
 
-      // Urutkan transaksi kronologis (lama -> baru) untuk hitung saldo berjalan
-      const sorted = state.transactions.slice().sort(function (a, b) {
-        if (a.tanggal !== b.tanggal) return a.tanggal.localeCompare(b.tanggal);
-        return String(a.id).localeCompare(String(b.id));
+      const sorted = gabungTransaksiLintasDrive();
+
+      const stokFisikSaatIni =
+        targetId === "ALL"
+          ? state.ekorList.reduce(function (s, e) { return s + (Number(e.stok) || 0); }, 0) +
+            state.trukBiasaList.reduce(function (s, t) { return s + (Number(t.stok) || 0); }, 0) +
+            (Number(state.chippingStok) || 0)
+          : ekorObj
+          ? Number(ekorObj.stok) || 0
+          : trukObj
+          ? Number(trukObj.stok) || 0
+          : targetId === "CHIPPING"
+          ? Number(state.chippingStok) || 0
+          : 0;
+
+      let netTercatat = 0;
+      sorted.forEach(function (tx) {
+        const pm = getPreviousPicksMap(tx);
+        const rusak = isTipeRusak(tx.tipe);
+        const d =
+          targetId === "ALL"
+            ? Number(tx.qty) || 0
+            : targetId === "CHIPPING" && rusak
+            ? Number(tx.qty) || pm["CHIPPING"] || pm["CHP"] || 0
+            : pm[targetId] || pm[matchKeyUpper] || 0;
+        if (d <= 0) return;
+        if (tx.tipe === "IN") {
+          netTercatat += targetId === "CHIPPING" ? 0 : d;
+        } else if (rusak) {
+          netTercatat += targetId === "CHIPPING" ? d : -d;
+        } else if (tx.tipe === "OUT") {
+          netTercatat -= d;
+        }
       });
 
-      let runningBalance = 0;
+      const saldoAwal = Math.max(0, stokFisikSaatIni - netTercatat);
+      let runningBalance = saldoAwal;
       let totalIn = 0;
       let totalOut = 0;
       let totalDamage = 0;
@@ -1337,10 +1463,13 @@ function openHistorySlot(initialSlotId) {
 
       sorted.forEach(function (tx) {
         const prevMap = getPreviousPicksMap(tx);
+        const rusak = isTipeRusak(tx.tipe);
         let delta = 0;
 
         if (targetId === "ALL") {
           delta = Number(tx.qty) || 0;
+        } else if (targetId === "CHIPPING" && rusak) {
+          delta = Number(tx.qty) || prevMap["CHIPPING"] || prevMap["CHP"] || 0;
         } else {
           delta = prevMap[targetId] || prevMap[matchKeyUpper] || 0;
         }
@@ -1351,7 +1480,7 @@ function openHistorySlot(initialSlotId) {
         if (tx.tipe === "IN") {
           signedChange = targetId === "CHIPPING" ? 0 : delta;
           totalIn += signedChange;
-        } else if (tx.tipe === "DAMAGE") {
+        } else if (rusak) {
           if (targetId === "CHIPPING") {
             signedChange = delta;
             totalIn += delta;
@@ -1366,7 +1495,13 @@ function openHistorySlot(initialSlotId) {
 
         runningBalance += signedChange;
 
-        if (filterTipe !== "ALL" && tx.tipe !== filterTipe) return;
+        if (filterTipe !== "ALL") {
+          if (isTipeRusak(filterTipe)) {
+            if (!rusak) return;
+          } else if (tx.tipe !== filterTipe) {
+            return;
+          }
+        }
 
         ledgerRows.push({
           tx: tx,
@@ -1381,35 +1516,98 @@ function openHistorySlot(initialSlotId) {
         `<div class="stat-box">Rusak (-): <strong>${formatNumber(totalDamage)} Zak</strong></div>` +
         `<div class="stat-box">Saldo Akhir: <strong>${formatNumber(runningBalance)} Zak</strong></div>`;
 
-      if (ledgerRows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:18px;">Belum ada riwayat mutasi untuk slot ini.</td></tr>`;
-        return;
-      }
+        if (ledgerRows.length === 0) {
+          if (isLoadingArchive) {
+            tbody.innerHTML =
+              `<tr><td colspan="7" style="text-align:center;color:#38bdf8;background:rgba(56,189,248,0.08);padding:20px;font-weight:600;">` +
+              `⏳ Sedang memuat riwayat arsip Drive 7 hari terakhir... mohon tunggu sebentar.` +
+              `</td></tr>`;
+            return;
+          }
+          const infoSaldo =
+            saldoAwal > 0
+              ? `Saldo bawaan aktif: <strong>${formatNumber(saldoAwal)} Zak</strong>. `
+              : "Belum ada riwayat mutasi untuk slot ini. ";
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:18px;">${infoSaldo}<span style="font-size:11px;opacity:0.8;">(${archiveStatusNote})</span></td></tr>`;
+          return;
+        }
 
-      tbody.innerHTML = ledgerRows
-        .map(function (row, idx) {
-          const tx = row.tx;
-          const signStr = row.signedChange > 0 ? "+" + formatNumber(row.signedChange) : formatNumber(row.signedChange);
-          const signColor = row.signedChange > 0 ? "#4ade80" : "#f87171";
-          const ket = tx.tipe === "OUT" ? tx.namaToko : (tx.keterangan || tx.namaToko || "-");
-          return `
-            <tr>
-              <td class="col-no">${String(idx + 1).padStart(2, "0")}</td>
-              <td class="col-tgl">${formatDateID(tx.tanggal)}</td>
-              <td class="col-tipe"><span class="badge-tx ${tx.tipe.toLowerCase()}">${tx.tipe}</span></td>
-              <td class="col-nopol"><strong>${tx.noPol || "-"}</strong></td>
-              <td class="col-toko">${ket}</td>
-              <td class="col-qty" style="text-align:right; color:${signColor}; font-weight:700;">${signStr}</td>
-              <td class="col-qty" style="text-align:right;"><strong>${formatNumber(row.saldoAfter)}</strong></td>
-            </tr>
-          `;
-        })
-        .join("");
+            const bannerLoading = isLoadingArchive
+        ? `<tr><td colspan="7" style="text-align:center;color:#38bdf8;background:rgba(56,189,248,0.08);padding:8px;font-size:12px;font-weight:600;">⏳ Menarik tambahan riwayat arsip Drive 7 hari terakhir...</td></tr>`
+        : "";
+
+      tbody.innerHTML =
+        bannerLoading +
+        ledgerRows
+          .map(function (row, idx) {
+            const tx = row.tx;
+            const signStr =
+              row.signedChange > 0
+                ? "+" + formatNumber(row.signedChange)
+                : formatNumber(row.signedChange);
+            const signColor = row.signedChange > 0 ? "#4ade80" : "#f87171";
+            const ket =
+              tx.tipe === "OUT"
+                ? tx.namaToko
+                : tx.keterangan || tx.namaToko || "-";
+            return `
+              <tr>
+                <td class="col-no">${String(idx + 1).padStart(2, "0")}</td>
+                <td class="col-tgl">${formatDateID(tx.tanggal)}</td>
+                <td class="col-tipe"><span class="badge-tx ${tx.tipe.toLowerCase()}">${tx.tipe}</span></td>
+                <td class="col-nopol"><strong>${tx.noPol || "-"}</strong></td>
+                <td class="col-toko">${ket}</td>
+                <td class="col-qty" style="text-align:right; color:${signColor}; font-weight:700;">${signStr}</td>
+                <td class="col-qty" style="text-align:right;"><strong>${formatNumber(row.saldoAfter)}</strong></td>
+              </tr>
+            `;
+          })
+          .join("");
     }
 
     selSlot.addEventListener("change", renderSlotLedger);
     selTipe.addEventListener("change", renderSlotLedger);
     renderSlotLedger();
+
+    // Tarik riwayat arsip Drive 7 hari terakhir secara otomatis
+    if (GAS_WEB_APP_URL && GAS_WEB_APP_URL.indexOf("TEMPEL_URL") === -1) {
+      const endStr = getTodayISO();
+      const dAwal = new Date(endStr + "T00:00:00");
+      dAwal.setDate(dAwal.getDate() - 7);
+      const yyyy = dAwal.getFullYear();
+      const mm = String(dAwal.getMonth() + 1).padStart(2, "0");
+      const dd = String(dAwal.getDate()).padStart(2, "0");
+      const startStr = `${yyyy}-${mm}-${dd}`;
+
+      fetch(
+        `${GAS_WEB_APP_URL}?action=getArchiveRangeDirect&startStr=${encodeURIComponent(startStr)}&endStr=${encodeURIComponent(endStr)}`
+      )
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          isLoadingArchive = false;
+          if (data && data.status === "success" && Array.isArray(data.transactions)) {
+            cachedArchiveLedgerTxs = data.transactions.map(function (tx) {
+              if (!tx || typeof tx !== "object") return tx;
+              const copyTx = Object.assign({}, tx);
+              if (typeof copyTx.sumberText === "string") {
+                copyTx.sumberText = copyTx.sumberText
+                  .replace(/\bAK-009\b/g, "AK-011")
+                  .replace(/\bAK-010\b/g, "AK-012");
+              }
+              return copyTx;
+            });
+            archiveStatusNote = "Arsip 7 hari dimuat";
+          } else {
+            archiveStatusNote = "Tidak ada arsip tambahan 7 hari terakhir";
+          }
+          renderSlotLedger();
+        })
+        .catch(function () {
+          isLoadingArchive = false;
+          archiveStatusNote = "Mode offline — menampilkan data lokal";
+          renderSlotLedger();
+        });
+    }
   });
 }
 

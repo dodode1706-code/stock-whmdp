@@ -677,6 +677,13 @@ tbody tr {
   color: #fcd34d;
 }
 
+.badge-tx.damage,
+.badge-tx.dmg {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+}
+
+
 /* ==========================================================================
    PROPORSIONAL LEBAR KOLOM TABEL LAPORAN (NO. 2, 3 & 4)
    ========================================================================== */
@@ -1099,8 +1106,8 @@ tbody tr {
   align-items: center !important;
   justify-content: center !important;
   font-family: Arial, Helvetica, sans-serif !important;
-  font-size: 18px !important;
-  font-weight: 700 !important;
+  font-size: 15px !important;
+  /* font-weight: 200 !important; */
   line-height: 0 !important;       /* Menghilangkan ruang kosong atas-bawah karakter */
   padding: 0 0 2px 0 !important;   /* Angkat sedikit 2px agar simetris secara visual */
   margin: 0 !important;
@@ -1115,6 +1122,19 @@ tbody tr {
   background-color: #dc2626 !important;
   transform: scale(1.08);
 }
+
+#btnLogout {
+  background: #ef4444;
+  color: #ffffff;
+  border: 1px solid #ef4444;
+}
+
+#btnLogout:hover {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+}
+
 
 /* =========================================================
    LAYAR HP KECIL (<= 640px) — LAYER 2 FULL-SCREEN & COMPACT
